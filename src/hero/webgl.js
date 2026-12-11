@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { agency, leadFigures, noraSearch } from "../data/content.js";
+import { agency, googleCampaigns, leadFigures, metaClients, noraSearch } from "../data/content.js";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -13,10 +13,12 @@ function canvasTexture(width, height, paint) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  const context = canvas.getContext("2d");
+  const context = canvas.getContext("2d", { alpha: false });
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
   const redraw = () => {
     paint(context, width, height);
     texture.needsUpdate = true;
@@ -43,54 +45,112 @@ function wrapText(context, text, x, y, maxWidth, lineHeight) {
   return cursor;
 }
 
-function paintSite(context, width, height) {
-  context.clearRect(0, 0, width, height);
+const EDITOR_LINES = [
+  { kind: "html", text: "<section class=\"hero\">" },
+  { kind: "html", text: "  <h1>We turn attention into growth.</h1>" },
+  { kind: "html", text: "  <p>Click. Connect. Convert.</p>" },
+  { kind: "html", text: "</section>" },
+  { kind: "css", text: ".hero { color: #14182c; }" },
+  { kind: "css", text: ".hero h1 { letter-spacing: -0.04em; }" },
+  { kind: "js", text: "const hero = document.querySelector('.hero');" },
+  { kind: "js", text: "hero.classList.add('is-live');" },
+];
+
+function tokenColor(kind) {
+  if (kind === "html") return "#d7d2f6";
+  if (kind === "css") return "#b7b2e8";
+  return "#918cde";
+}
+
+function paintEditor(context, width, height, progress) {
+  context.fillStyle = "#14182c";
+  context.fillRect(0, 0, width, height);
+  context.fillStyle = "#1b1d32";
+  context.fillRect(0, 0, width, 78);
+  ["HTML", "CSS", "JS"].forEach((label, index) => {
+    const active = (progress < 0.45 && index === 0) || (progress >= 0.45 && progress < 0.72 && index === 1) || (progress >= 0.72 && index === 2);
+    context.fillStyle = active ? "#918cde" : "#3d445c";
+    context.font = "700 26px Manrope, Segoe UI, sans-serif";
+    context.fillText(label, 48 + index * 140, 50);
+  });
+  const total = EDITOR_LINES.reduce((sum, line) => sum + line.text.length, 0);
+  let remaining = Math.round(total * progress);
+  context.font = "500 34px Consolas, monospace";
+  EDITOR_LINES.forEach((line, index) => {
+    if (remaining <= 0) return;
+    const shown = line.text.slice(0, remaining);
+    remaining -= line.text.length;
+    context.fillStyle = tokenColor(line.kind);
+    context.fillText(shown, 48, 150 + index * 72);
+  });
+}
+
+function paintPreview(context, width, height, assemble, fade) {
+  const ink = (amount) => {
+    context.globalAlpha = fade * amount;
+  };
+  ink(1);
   context.fillStyle = "#f4f6fb";
   context.fillRect(0, 0, width, height);
   context.fillStyle = "#918cde";
-  context.fillRect(0, 0, width, 14);
+  context.fillRect(0, 0, width, 16);
+  ink(Math.min(1, assemble * 2));
   context.fillStyle = "#514d96";
-  context.font = "700 22px Manrope, Segoe UI, sans-serif";
-  context.fillText("ILLUSTRATION", width - 230, 58);
+  context.font = "700 24px Manrope, Segoe UI, sans-serif";
+  context.fillText("ILLUSTRATION", width - 280, 72);
   context.fillStyle = "#14182c";
-  context.font = "700 34px Manrope, Segoe UI, sans-serif";
-  context.fillText("the alifa", 48, 78);
-  context.font = "700 64px Manrope, Segoe UI, sans-serif";
-  wrapText(context, agency.line, 48, 170, width - 96, 74);
+  context.font = "700 36px Manrope, Segoe UI, sans-serif";
+  context.fillText("the alifa", 56, 78);
+  ink(Math.min(1, Math.max(0, assemble * 1.4)));
+  context.font = "700 68px Manrope, Segoe UI, sans-serif";
+  wrapText(context, agency.line, 56, 190, width - 120, 78);
+  ink(Math.min(1, Math.max(0, (assemble - 0.35) * 2)));
   context.fillStyle = "#3d445c";
-  context.font = "400 28px Inter, Segoe UI, sans-serif";
-  context.fillText(agency.promise, 48, 340);
-  const labels = ["Click", "Connect", "Convert"];
-  labels.forEach((label, index) => {
-    const x = 120 + index * 270;
+  context.font = "400 30px Inter, Segoe UI, sans-serif";
+  context.fillText(agency.promise, 56, 390);
+  ["Click", "Connect", "Convert"].forEach((label, index) => {
+    ink(Math.min(1, Math.max(0, (assemble - 0.5 - index * 0.12) * 3)));
+    const x = 56 + index * 300;
     context.fillStyle = "#ffffff";
     context.strokeStyle = "#e1e4ef";
     context.lineWidth = 2;
     context.beginPath();
-    context.roundRect(x, height - 138, 220, 78, 16);
+    context.roundRect(x, height - 160, 260, 88, 18);
     context.fill();
     context.stroke();
     context.fillStyle = "#14182c";
-    context.font = "700 28px Manrope, Segoe UI, sans-serif";
-    context.fillText(label, x + 28, height - 96);
+    context.font = "700 30px Manrope, Segoe UI, sans-serif";
+    context.fillText(label, x + 32, height - 106);
   });
+  context.globalAlpha = 1;
 }
 
-function paintCode(context, width, height, progress) {
-  const source = `<section>\n  <h1>${agency.line}</h1>\n  <p>${agency.tagline}</p>\n</section>`;
-  const count = Math.max(0, Math.min(source.length, Math.round(source.length * progress)));
-  context.clearRect(0, 0, width, height);
-  context.fillStyle = "#14182c";
-  context.fillRect(0, 0, width, height);
-  context.fillStyle = "#c9c4ef";
-  context.font = "500 34px Consolas, monospace";
-  const shown = source.slice(0, count);
-  shown.split("\n").forEach((line, index) => {
-    context.fillText(line, 48, 90 + index * 52);
-  });
+function paintLaptop(context, width, height, time) {
+  const loop = 16.5;
+  const t = time % loop;
+  const typeEnd = 7.2;
+  const fadeInEnd = 8.5;
+  const holdEnd = 13.4;
+  let typeProgress = t < typeEnd ? t / typeEnd : 1;
+  let previewAlpha = 0;
+  let assemble = 0;
+  if (t >= typeEnd && t < fadeInEnd) {
+    previewAlpha = (t - typeEnd) / (fadeInEnd - typeEnd);
+    assemble = previewAlpha;
+  } else if (t >= fadeInEnd && t < holdEnd) {
+    previewAlpha = 1;
+    assemble = Math.min(1, (t - fadeInEnd) / 3.1);
+  } else if (t >= holdEnd) {
+    const fade = (t - holdEnd) / (loop - holdEnd);
+    previewAlpha = 1 - fade;
+    assemble = 1;
+    typeProgress = 1 - fade;
+  }
+  paintEditor(context, width, height, typeProgress);
+  if (previewAlpha > 0.01) paintPreview(context, width, height, assemble, previewAlpha);
 }
 
-function paintDash(context, width, height) {
+function paintMonitor(context, width, height, time) {
   const nora = leadFigures.find((item) => item.slug === "nora-ev");
   const clicks = noraSearch.find((item) => item.label === "Clicks");
   const impressions = noraSearch.find((item) => item.label === "Impressions");
@@ -101,56 +161,221 @@ function paintDash(context, width, height) {
   context.fillStyle = "#918cde";
   context.fillRect(0, 0, width, 14);
   context.fillStyle = "#514d96";
-  context.font = "700 22px Manrope, Segoe UI, sans-serif";
-  context.fillText("REPORTED  ·  NORA EV", 48, 64);
+  context.font = "700 24px Manrope, Segoe UI, sans-serif";
+  context.fillText("REPORTED  ·  DIGITAL MARKETING", 48, 64);
   context.fillStyle = "#14182c";
-  context.font = "700 92px Manrope, Segoe UI, sans-serif";
-  context.fillText(`+${nora.value}%`, 48, 180);
-  context.fillStyle = "#3d445c";
-  context.font = "500 26px Inter, Segoe UI, sans-serif";
-  context.fillText("Reported lead figure", 48, 224);
+  context.font = "700 64px Manrope, Segoe UI, sans-serif";
+  context.fillText(`Nora EV  +${nora.value}%`, 48, 148);
+  context.fillStyle = "#5c647c";
+  context.font = "500 24px Inter, Segoe UI, sans-serif";
+  context.fillText("Reported lead figure", 48, 188);
   const stats = [
     [clicks.display, "Clicks"],
     [impressions.display, "Impressions"],
     [ctr.display, "Average CTR"],
   ];
   stats.forEach(([value, label], index) => {
-    const x = 48 + index * 300;
+    const x = 48 + index * 250;
     context.fillStyle = "#ffffff";
     context.beginPath();
-    context.roundRect(x, 280, 270, 120, 18);
+    context.roundRect(x, 214, 230, 92, 16);
     context.fill();
     context.fillStyle = "#14182c";
-    context.font = "700 40px Manrope, Segoe UI, sans-serif";
-    context.fillText(value, x + 24, 340);
+    context.font = "700 34px Manrope, Segoe UI, sans-serif";
+    context.fillText(value, x + 20, 258);
     context.fillStyle = "#5c647c";
-    context.font = "500 22px Inter, Segoe UI, sans-serif";
-    context.fillText(label, x + 24, 374);
+    context.font = "500 20px Inter, Segoe UI, sans-serif";
+    context.fillText(label, x + 20, 288);
+  });
+
+  context.fillStyle = "#514d96";
+  context.font = "700 20px Manrope, Segoe UI, sans-serif";
+  context.fillText("ILLUSTRATIVE TREND", 48, 360);
+  context.save();
+  context.beginPath();
+  context.rect(48, 378, 760, 220);
+  context.clip();
+  context.fillStyle = "#ffffff";
+  context.fillRect(48, 378, 760, 220);
+  context.beginPath();
+  context.moveTo(48, 598);
+  for (let x = 0; x <= 760; x += 8) {
+    const u = x / 760;
+    const wave = Math.sin(u * Math.PI * 4 + time * 0.9) * 36 + Math.sin(u * Math.PI * 2 + time * 0.45) * 22;
+    context.lineTo(48 + x, 500 - wave);
+  }
+  context.lineTo(808, 598);
+  context.closePath();
+  context.fillStyle = "rgba(145, 140, 222, 0.28)";
+  context.fill();
+  context.beginPath();
+  for (let x = 0; x <= 760; x += 8) {
+    const u = x / 760;
+    const wave = Math.sin(u * Math.PI * 4 + time * 0.9) * 36 + Math.sin(u * Math.PI * 2 + time * 0.45) * 22;
+    const y = 500 - wave;
+    if (x === 0) context.moveTo(48 + x, y);
+    else context.lineTo(48 + x, y);
+  }
+  context.strokeStyle = "#514d96";
+  context.lineWidth = 4;
+  context.stroke();
+  context.restore();
+
+  const reported = ["nora-ev", "splendid-furnishings", "wash-maxx", "padel-park"].map((slug) => (
+    leadFigures.find((item) => item.slug === slug)
+  ));
+  reported.forEach((item, index) => {
+    const y = 630 + index * 58;
+    const breathe = 0.94 + Math.sin(time * 1.1 + index) * 0.06;
+    context.fillStyle = "#14182c";
+    context.font = "600 22px Inter, Segoe UI, sans-serif";
+    context.fillText(item.name, 48, y);
+    context.fillStyle = "#ece7f8";
+    context.beginPath();
+    context.roundRect(430, y - 22, 280, 28, 8);
+    context.fill();
+    context.fillStyle = "#918cde";
+    context.beginPath();
+    context.roundRect(430, y - 22, 280 * (item.value / 100) * breathe, 28, 8);
+    context.fill();
+    context.fillStyle = "#14182c";
+    context.font = "700 22px Manrope, Segoe UI, sans-serif";
+    context.fillText(`+${item.value}%`, 724, y);
+  });
+  context.fillStyle = "#5c647c";
+  context.font = "500 18px Inter, Segoe UI, sans-serif";
+  context.fillText("Reported lead figures", 48, 868);
+
+  const slot = (time / 6.5) % googleCampaigns.length;
+  const index = Math.floor(slot);
+  const mix = slot - index;
+  const current = googleCampaigns[index];
+  const next = googleCampaigns[(index + 1) % googleCampaigns.length];
+  const drawCampaign = (campaign, alpha) => {
+    context.save();
+    context.globalAlpha = alpha;
+    context.fillStyle = "#ffffff";
+    context.beginPath();
+    context.roundRect(860, 214, 520, 360, 20);
+    context.fill();
+    context.fillStyle = "#514d96";
+    context.font = "700 20px Manrope, Segoe UI, sans-serif";
+    context.fillText("REPORTED  ·  GOOGLE ADS", 888, 262);
+    context.fillStyle = "#14182c";
+    context.font = "700 36px Manrope, Segoe UI, sans-serif";
+    context.fillText(campaign.name, 888, 318);
+    campaign.metrics.forEach((metric, metricIndex) => {
+      const y = 370 + metricIndex * 46;
+      context.fillStyle = "#5c647c";
+      context.font = "500 20px Inter, Segoe UI, sans-serif";
+      context.fillText(metric.label, 888, y);
+      context.fillStyle = "#14182c";
+      context.font = "700 22px Manrope, Segoe UI, sans-serif";
+      context.fillText(metric.display, 1160, y);
+    });
+    context.restore();
+  };
+  drawCampaign(current, 1 - mix);
+  drawCampaign(next, mix);
+
+  context.fillStyle = "#514d96";
+  context.font = "700 20px Manrope, Segoe UI, sans-serif";
+  context.fillText("ILLUSTRATIVE PATH", 860, 620);
+  ["Click", "Connect", "Convert"].forEach((label, step) => {
+    const y = 650 + step * 70;
+    const widthScale = [1, 0.74, 0.5][step];
+    const pulse = 0.5 + 0.5 * Math.sin(time * 1.4 - step * 0.9);
+    context.fillStyle = "#ffffff";
+    context.beginPath();
+    context.roundRect(860, y, 520 * widthScale, 52, 26);
+    context.fill();
+    context.fillStyle = `rgba(145, 140, 222, ${0.35 + pulse * 0.55})`;
+    context.beginPath();
+    context.roundRect(860, y, 520 * widthScale, 52, 26);
+    context.fill();
+    context.fillStyle = "#14182c";
+    context.font = "700 24px Manrope, Segoe UI, sans-serif";
+    context.fillText(label, 888, y + 34);
   });
 }
 
-function paintPhone(context, width, height) {
-  context.clearRect(0, 0, width, height);
+let socialReelCanvas = null;
+
+function socialReel() {
+  if (socialReelCanvas) return socialReelCanvas;
+  const cardH = 460;
+  const width = 720;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = metaClients.length * cardH;
+  const context = canvas.getContext("2d", { alpha: false });
+  context.fillStyle = "#f7f6fb";
+  context.fillRect(0, 0, width, canvas.height);
+  metaClients.forEach((name, index) => {
+    const y = index * cardH;
+    context.fillStyle = "#ffffff";
+    context.beginPath();
+    context.roundRect(28, y + 12, width - 56, 420, 28);
+    context.fill();
+    context.fillStyle = "#918cde";
+    context.beginPath();
+    context.arc(78, y + 70, 24, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#14182c";
+    context.font = "700 32px Manrope, Segoe UI, sans-serif";
+    context.fillText(name, 118, y + 80);
+    context.fillStyle = "#5c647c";
+    context.font = "500 20px Inter, Segoe UI, sans-serif";
+    context.fillText(index % 2 ? "Sponsored creative" : "Campaign preview", 118, y + 112);
+    context.fillStyle = ["#918cde", "#6f6ab8", "#3c3480", "#c4b5ff"][index % 4];
+    context.beginPath();
+    context.roundRect(48, y + 142, width - 96, 200, 18);
+    context.fill();
+    context.fillStyle = "#f4f6fb";
+    context.font = "700 36px Manrope, Segoe UI, sans-serif";
+    context.fillText(agency.tagline, 72, y + 250);
+    context.fillStyle = "#514d96";
+    context.font = "700 20px Manrope, Segoe UI, sans-serif";
+    context.fillText("ILLUSTRATION  ·  NOT A CLIENT POST", 48, y + 392);
+  });
+  socialReelCanvas = canvas;
+  return canvas;
+}
+
+function paintPhone(context, width, height, time) {
+  const cardH = 460;
+  const total = metaClients.length * cardH;
+  const scroll = (time * 78) % total;
   context.fillStyle = "#f7f6fb";
   context.fillRect(0, 0, width, height);
   context.fillStyle = "#918cde";
-  context.fillRect(0, 0, width, 16);
-  context.fillStyle = "#514d96";
-  context.font = "700 28px Manrope, Segoe UI, sans-serif";
-  context.fillText("ILLUSTRATION", 36, 78);
+  context.fillRect(0, 0, width, 18);
   context.fillStyle = "#14182c";
-  context.font = "700 48px Manrope, Segoe UI, sans-serif";
-  wrapText(context, agency.line, 36, 170, width - 72, 58);
-  ["Click", "Connect", "Convert"].forEach((label, index) => {
-    const y = 460 + index * 100;
-    context.fillStyle = "#e7e4f8";
+  context.font = "700 40px Manrope, Segoe UI, sans-serif";
+  context.fillText("Social", 36, 84);
+  context.fillStyle = "#514d96";
+  context.font = "700 22px Manrope, Segoe UI, sans-serif";
+  context.fillText("ILLUSTRATION", width - 230, 80);
+  metaClients.forEach((name, index) => {
+    const x = 70 + index * 165;
+    context.fillStyle = index === Math.floor(time) % metaClients.length ? "#918cde" : "#e7e4f8";
     context.beginPath();
-    context.roundRect(36, y, width - 72, 76, 38);
+    context.arc(x, 168, 36, 0, Math.PI * 2);
     context.fill();
-    context.fillStyle = "#3c3480";
-    context.font = "700 32px Manrope, Segoe UI, sans-serif";
-    context.fillText(label, 64, y + 48);
+    context.fillStyle = "#14182c";
+    context.font = "600 20px Inter, Segoe UI, sans-serif";
+    context.textAlign = "center";
+    context.fillText(name.split(" ")[0], x, 230);
+    context.textAlign = "left";
   });
+  context.save();
+  context.beginPath();
+  context.rect(0, 260, width, height - 260);
+  context.clip();
+  const reel = socialReel();
+  context.drawImage(reel, 0, 270 - scroll);
+  context.drawImage(reel, 0, 270 - scroll + total);
+  context.restore();
 }
 
 function metal(color, roughness = 0.22) {
@@ -289,31 +514,64 @@ export function mountHeroScene(canvas, { reduce, onPhase }) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const code = canvasTexture(1024, 640, (context, width, height) => paintCode(context, width, height, 0));
-  const site = canvasTexture(1024, 640, paintSite);
-  const dash = canvasTexture(1024, 640, paintDash);
-  const phoneFace = canvasTexture(640, 1100, paintPhone);
-  textures.push(code.texture, site.texture, dash.texture, phoneFace.texture);
+  const laptopScreen = canvasTexture(960, 576, (context, width, height) => paintLaptop(context, width, height, 0));
+  const monitorScreen = canvasTexture(960, 614, (context, width, height) => paintMonitor(context, width, height, 0));
+  const phoneScreen = canvasTexture(480, 960, (context, width, height) => paintPhone(context, width, height, 2.4));
+  const screenLogical = [
+    [1440, 864],
+    [1440, 920],
+    [720, 1440],
+  ];
+  textures.push(laptopScreen.texture, monitorScreen.texture, phoneScreen.texture);
 
-  const browser = makeDevice("browser", code.texture);
-  const phone = makeDevice("phone", phoneFace.texture);
-  const laptop = makeDevice("laptop", site.texture);
-  const screenMaterial = browser.userData.screen.material;
+  const browser = makeDevice("browser", monitorScreen.texture);
+  const phone = makeDevice("phone", phoneScreen.texture);
+  const laptop = makeDevice("laptop", laptopScreen.texture);
+  const screenSurfaces = [laptopScreen, monitorScreen, phoneScreen];
+  const screenPainters = [
+    (context, width, height, time) => paintLaptop(context, width, height, time),
+    (context, width, height, time) => paintMonitor(context, width, height, time + 3.5),
+    (context, width, height, time) => paintPhone(context, width, height, time + 1.2),
+  ];
+  let screenCursor = 0;
+  const screenStamp = [0, 0, 0];
+  const paintSurface = (index, time) => {
+    const surface = screenSurfaces[index];
+    const [logicalWidth, logicalHeight] = screenLogical[index];
+    surface.context.setTransform(surface.width / logicalWidth, 0, 0, surface.height / logicalHeight, 0, 0);
+    screenPainters[index](surface.context, logicalWidth, logicalHeight, time);
+    surface.context.setTransform(1, 0, 0, 1, 0, 0);
+    surface.texture.needsUpdate = true;
+  };
+  const paintScreens = (time) => {
+    screenSurfaces.forEach((_, index) => paintSurface(index, time));
+  };
+  const paintNextScreen = (time) => {
+    for (let step = 0; step < screenSurfaces.length; step += 1) {
+      const index = (screenCursor + step) % screenSurfaces.length;
+      if (time - screenStamp[index] < 0.12) continue;
+      screenCursor = (index + 1) % screenSurfaces.length;
+      screenStamp[index] = time;
+      paintSurface(index, time);
+      return;
+    }
+  };
+  paintScreens(0);
 
   const click = {
-    browser: { x: 0.42, y: 0.08, z: 0.45, ry: -0.38 },
-    phone: { x: 1.7, y: -0.06, z: 0.62, ry: -0.28 },
-    laptop: { x: -1.32, y: -0.42, z: -0.45, ry: 0.48 },
+    browser: { x: 0.55, y: 0.08, z: 0.5, ry: -0.28 },
+    phone: { x: 1.72, y: -0.06, z: 0.62, ry: -0.28 },
+    laptop: { x: -1.55, y: -0.36, z: -0.35, ry: 0.28 },
   };
   const connect = {
-    browser: { x: -0.15, y: 0.22, z: 0.2, ry: -0.12 },
-    phone: { x: 1.22, y: -0.08, z: 0.55, ry: -0.62 },
-    laptop: { x: -1.38, y: -0.12, z: 0.15, ry: 0.72 },
+    browser: { x: 0.08, y: 0.18, z: 0.32, ry: -0.08 },
+    phone: { x: 1.34, y: -0.08, z: 0.62, ry: -0.5 },
+    laptop: { x: -1.68, y: -0.16, z: -0.2, ry: 0.34 },
   };
   const convert = {
-    browser: { x: 0.12, y: 0.02, z: 0.85, ry: -0.06 },
-    phone: { x: 1.68, y: -0.18, z: 1.02, ry: -0.32 },
-    laptop: { x: -1.08, y: -0.28, z: 0.2, ry: 0.26 },
+    browser: { x: 0.28, y: 0.02, z: 0.78, ry: -0.04 },
+    phone: { x: 1.74, y: -0.16, z: 1.02, ry: -0.28 },
+    laptop: { x: -1.58, y: -0.22, z: -0.15, ry: 0.18 },
   };
 
   function apply(set) {
@@ -324,7 +582,6 @@ export function mountHeroScene(canvas, { reduce, onPhase }) {
     });
   }
   apply(click);
-  screenMaterial.transparent = true;
 
   const sculptureMaterial = metal(0xd9d4f2, 0.12);
   sculptureMaterial.emissive = new THREE.Color(0x3a3268);
@@ -376,13 +633,21 @@ export function mountHeroScene(canvas, { reduce, onPhase }) {
 
   const particleCount = mobile ? 70 : 240;
   const particlePositions = new Float32Array(particleCount * 3);
+  const particleOrigin = new Float32Array(particleCount * 3);
+  const particlePhase = new Float32Array(particleCount);
   for (let index = 0; index < particleCount; index += 1) {
-    particlePositions[index * 3] = (Math.random() - 0.5) * 5.2;
-    particlePositions[index * 3 + 1] = (Math.random() - 0.5) * 3.2;
-    particlePositions[index * 3 + 2] = -1.1 - Math.random() * 1.8;
+    const offset = index * 3;
+    particleOrigin[offset] = (Math.random() - 0.5) * 5.2;
+    particleOrigin[offset + 1] = (Math.random() - 0.5) * 3.2;
+    particleOrigin[offset + 2] = -1.1 - Math.random() * 1.8;
+    particlePositions[offset] = particleOrigin[offset];
+    particlePositions[offset + 1] = particleOrigin[offset + 1];
+    particlePositions[offset + 2] = particleOrigin[offset + 2];
+    particlePhase[index] = Math.random() * Math.PI * 2;
   }
+  const particleAttribute = new THREE.BufferAttribute(particlePositions, 3);
   const particles = new THREE.Points(
-    new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(particlePositions, 3)),
+    new THREE.BufferGeometry().setAttribute("position", particleAttribute),
     new THREE.PointsMaterial({ color: 0xd7d2f6, size: 0.045, transparent: true, opacity: 0.8, depthWrite: false }),
   );
   scene.add(particles);
@@ -396,7 +661,6 @@ export function mountHeroScene(canvas, { reduce, onPhase }) {
 
   [sculpture.geometry, ground.geometry, particles.geometry, lineGeometry, cursor.geometry].forEach((geometry) => bin.push(geometry));
 
-  const typeState = { progress: 0 };
   let timeline = null;
   let scrollTween = null;
   let phase = "Click";
@@ -407,12 +671,6 @@ export function mountHeroScene(canvas, { reduce, onPhase }) {
   };
   setPhase("Click");
 
-  const redrawCode = () => {
-    code.context.clearRect(0, 0, code.width, code.height);
-    paintCode(code.context, code.width, code.height, typeState.progress);
-    code.texture.needsUpdate = true;
-  };
-
   if (!reduce) {
     timeline = gsap.timeline({ repeat: -1 });
     const play = (set, at) => {
@@ -420,20 +678,12 @@ export function mountHeroScene(canvas, { reduce, onPhase }) {
       pose(phone, set.phone, at, timeline);
       pose(laptop, set.laptop, at, timeline);
     };
-    timeline.to(typeState, { progress: 1, duration: 2.1, ease: "none", onUpdate: redrawCode }, 0.35);
-    timeline.call(() => fadeScreen(site.texture), [], 2.7);
     play(connect, 5.3);
     timeline.to(trails.material, { opacity: 0.55, duration: 1.1 }, 5.6);
     timeline.to(cursor.material, { opacity: 0, duration: 0.4 }, 5.4);
     play(convert, 11.2);
-    timeline.call(() => fadeScreen(dash.texture), [], 11.5);
     timeline.to(trails.material, { opacity: 0.2, duration: 1 }, 11.6);
     play(click, 16.1);
-    timeline.call(() => {
-      typeState.progress = 0;
-      fadeScreen(code.texture);
-      redrawCode();
-    }, null, 16.3);
     timeline.to(cursor.material, { opacity: 1, duration: 0.4 }, 16.6);
     timeline.to(cursor.position, { x: 0.15, y: 0.2, z: 0.9, duration: 1.4, ease: "power2.inOut" }, 0.4);
     timeline.to(cursor.position, { x: -0.55, y: 0.45, z: 1.1, duration: 1.2, ease: "power2.inOut" }, 16.5);
@@ -447,19 +697,7 @@ export function mountHeroScene(canvas, { reduce, onPhase }) {
       });
     }
   } else {
-    fadeScreen(site.texture);
-  }
-
-  function fadeScreen(texture) {
-    gsap.to(screenMaterial, {
-      opacity: 0,
-      duration: reduce ? 0 : 0.28,
-      onComplete: () => {
-        screenMaterial.map = texture;
-        texture.needsUpdate = true;
-        gsap.to(screenMaterial, { opacity: 1, duration: reduce ? 0 : 0.35 });
-      },
-    });
+    paintScreens(11);
   }
 
   cursor.material.transparent = true;
@@ -469,7 +707,14 @@ export function mountHeroScene(canvas, { reduce, onPhase }) {
   let visible = true;
   let slowFrames = 0;
   let last = performance.now();
+  let elapsed = 0;
+  let pointerStamp = -10;
   const pointer = { x: 0, y: 0 };
+  const deviceMotion = [
+    { inner: browser.children[0], speed: 1.55, bob: 0.042, sway: 0.018, yaw: 0.055, pitch: 0.028, phase: 0.2 },
+    { inner: phone.children[0], speed: 1.85, bob: 0.05, sway: 0.016, yaw: 0.07, pitch: 0.04, phase: 1.6 },
+    { inner: laptop.children[0], speed: 1.25, bob: 0.034, sway: 0.014, yaw: 0.04, pitch: 0.022, phase: 2.5 },
+  ];
 
   function resize() {
     const width = canvas.clientWidth;
@@ -487,40 +732,75 @@ export function mountHeroScene(canvas, { reduce, onPhase }) {
   function render(now) {
     if (!running) return;
     frame = requestAnimationFrame(render);
-    if (!visible || document.hidden) return;
-    const delta = now - last;
+    const frameMs = now - last;
     last = now;
-    if (delta > 28) slowFrames += 1;
+    if (!visible || document.hidden) return;
+    if (frameMs > 28) slowFrames += 1;
     else slowFrames = Math.max(0, slowFrames - 1);
     if (!mobile && slowFrames > 30 && renderer.getPixelRatio() > 1) {
       renderer.setPixelRatio(1);
       renderer.shadowMap.enabled = false;
       slowFrames = 0;
     }
-    const time = now * 0.001;
+    const delta = Math.min(frameMs / 1000, 0.05);
+    elapsed += delta;
     if (!reduce) {
-      sculpture.rotation.y = time * 0.28;
-      sculpture.rotation.x = Math.sin(time * 0.35) * 0.12;
-      browser.children[0].position.y = Math.sin(time * 0.9) * 0.03;
-      phone.children[0].position.y = Math.sin(time * 1.1 + 1) * 0.035;
-      laptop.children[0].position.y = Math.sin(time * 0.8 + 2) * 0.025;
-      particles.rotation.y = time * 0.03;
+      const time = elapsed;
+      sculpture.rotation.y = time * 0.5;
+      sculpture.rotation.x = Math.sin(time * 0.55) * 0.14;
+      sculpture.rotation.z = Math.sin(time * 0.22) * 0.05;
+      deviceMotion.forEach((item) => {
+        const t = time * item.speed + item.phase;
+        item.inner.position.y = Math.sin(t) * item.bob;
+        item.inner.position.x = Math.sin(t * 0.67 + 0.8) * item.sway;
+        item.inner.rotation.y = Math.sin(t * 0.58) * item.yaw;
+        item.inner.rotation.x = Math.sin(t * 0.43 + 0.4) * item.pitch;
+        item.inner.rotation.z = Math.sin(t * 0.31) * item.yaw * 0.35;
+      });
+      particles.rotation.y = time * 0.055;
+      for (let index = 0; index < particleCount; index += 1) {
+        const offset = index * 3;
+        const phase = particlePhase[index];
+        particlePositions[offset] = particleOrigin[offset] + Math.sin(time * 0.62 + phase) * 0.16;
+        particlePositions[offset + 1] = particleOrigin[offset + 1] + Math.cos(time * 0.48 + phase) * 0.12;
+        particlePositions[offset + 2] = particleOrigin[offset + 2] + Math.sin(time * 0.36 + phase * 1.7) * 0.08;
+      }
+      particleAttribute.needsUpdate = true;
       const loopTime = timeline ? timeline.time() % LOOP : 0;
       if (loopTime < 6) setPhase("Click");
       else if (loopTime < 12) setPhase("Connect");
       else if (loopTime < 16.1) setPhase("Convert");
       else setPhase("Click");
-      const hop = linePairs[Math.floor(time * 0.6) % linePairs.length];
-      const along = (time * 0.6) % 1;
+      const pulseRate = 1.05;
+      const hop = linePairs[Math.floor(time * pulseRate) % linePairs.length];
+      const along = (time * pulseRate) % 1;
       pulse.position.set(
         hop[0][0] + (hop[1][0] - hop[0][0]) * along,
         hop[0][1] + (hop[1][1] - hop[0][1]) * along,
         hop[0][2] + (hop[1][2] - hop[0][2]) * along,
       );
-      cameraRig.rotation.y += (pointer.x * 0.16 - cameraRig.rotation.y) * 0.05;
-      cameraRig.rotation.x += (pointer.y * -0.08 - cameraRig.rotation.x) * 0.05;
-      pointerLight.position.x += (pointer.x * 2.2 - pointerLight.position.x) * 0.06;
-      pointerLight.position.y += (1.2 + pointer.y * -1.2 - pointerLight.position.y) * 0.06;
+      if (time - pointerStamp > 0.8) {
+        const release = 1 - Math.exp(-2.2 * delta);
+        pointer.x += (0 - pointer.x) * release;
+        pointer.y += (0 - pointer.y) * release;
+      }
+      const blend = 1 - Math.exp(-2.6 * delta);
+      const aimY = Math.sin(time * 0.22) * 0.14 + pointer.x * 0.1;
+      const aimX = Math.sin(time * 0.15 + 0.7) * 0.045 + pointer.y * -0.055;
+      cameraRig.rotation.y += (aimY - cameraRig.rotation.y) * blend;
+      cameraRig.rotation.x += (aimX - cameraRig.rotation.x) * blend;
+      cameraRig.position.z = Math.sin(time * 0.1) * 0.26;
+      cameraRig.position.x = Math.sin(time * 0.16 + 0.4) * 0.1;
+      const lightBlend = 1 - Math.exp(-1.8 * delta);
+      const lightX = Math.sin(time * 0.38) * 1.15 + pointer.x * 1.3;
+      const lightY = 1.15 + Math.sin(time * 0.27) * 0.38 + pointer.y * -0.7;
+      pointerLight.position.x += (lightX - pointerLight.position.x) * lightBlend;
+      pointerLight.position.y += (lightY - pointerLight.position.y) * lightBlend;
+      const rimAngle = time * 0.24;
+      rim.position.set(Math.cos(rimAngle) * 4.4, 2.2 + Math.sin(time * 0.3) * 0.35, Math.sin(rimAngle) * 3.1 - 1.2);
+      rim.intensity = 9.2 + Math.sin(time * 0.55) * 1.4;
+      key.intensity = 2.3 + Math.sin(time * 0.33) * 0.18;
+      paintNextScreen(time);
     }
     renderer.render(scene, camera);
   }
@@ -530,8 +810,15 @@ export function mountHeroScene(canvas, { reduce, onPhase }) {
     const rect = hero.getBoundingClientRect();
     pointer.x = (event.clientX - rect.left) / rect.width - 0.5;
     pointer.y = (event.clientY - rect.top) / rect.height - 0.5;
+    pointerStamp = elapsed;
   };
-  if (!reduce) hero.addEventListener("pointermove", onPointer);
+  const onPointerLeave = () => {
+    pointerStamp = -10;
+  };
+  if (!reduce) {
+    hero.addEventListener("pointermove", onPointer);
+    hero.addEventListener("pointerleave", onPointerLeave);
+  }
 
   const onVisibility = () => {
     visible = !document.hidden && visibleFlag;
@@ -551,10 +838,7 @@ export function mountHeroScene(canvas, { reduce, onPhase }) {
   resizeObserver.observe(canvas.parentElement);
   resize();
   document.fonts?.ready.then(() => {
-    site.redraw();
-    dash.redraw();
-    phoneFace.redraw();
-    redrawCode();
+    paintScreens(reduce ? 11 : elapsed);
     if (reduce) renderer.render(scene, camera);
   });
   if (reduce) renderer.render(scene, camera);
@@ -569,7 +853,10 @@ export function mountHeroScene(canvas, { reduce, onPhase }) {
     observer.disconnect();
     resizeObserver.disconnect();
     document.removeEventListener("visibilitychange", onVisibility);
-    if (!reduce) hero.removeEventListener("pointermove", onPointer);
+    if (!reduce) {
+      hero.removeEventListener("pointermove", onPointer);
+      hero.removeEventListener("pointerleave", onPointerLeave);
+    }
     textures.forEach((texture) => texture.dispose());
     environment.dispose();
     pmrem.dispose();
